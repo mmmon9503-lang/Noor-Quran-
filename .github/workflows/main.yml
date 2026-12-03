@@ -1,0 +1,70 @@
+name: Build Noor Quran APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare project
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/android@6
+          npm install @capacitor-community/speech-recognition@6
+          npm install --save-dev @capacitor/cli@6 esbuild @capacitor/assets@3
+
+          npx cap init "نور القرآن" "com.noorquran.app" --web-dir www
+          npx cap add android
+
+      - name: Build microphone support
+        run: |
+          npx esbuild speech.js --bundle --format=iife --outfile=www/speech.bundle.js
+
+      - name: Add microphone and location permissions
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <application#' android/app/src/main/AndroidManifest.xml
+
+      - name: Generate app icon
+        run: |
+          if [ -f assets/icon.png ]; then
+            npx capacitor-assets generate --android
+          fi
+
+      - name: Sync Android
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Noor-Quran-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
